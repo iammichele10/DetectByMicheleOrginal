@@ -1,0 +1,28 @@
+rules_version = '2';
+
+// NOTE: In this app, all reads/writes actually go through your TanStack Start
+// server functions using the Firebase Admin SDK (src/integrations/firebase/admin.server.ts),
+// which bypasses these rules entirely. There is currently no direct client-side
+// Firestore access. These rules exist as defense-in-depth in case that changes,
+// and mirror the access pattern the old Postgres RLS policies enforced.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /profiles/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      // Profile creation/admin & paid flags are only ever set server-side (Admin SDK).
+      allow write: if false;
+    }
+
+    match /scans/{scanId} {
+      allow read, delete: if request.auth != null && request.auth.uid == resource.data.user_id;
+      // Scans are only ever created server-side, after the paywall check.
+      allow create, update: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.user_id;
+      // Payments are only ever written by the server function / webhook (Admin SDK).
+      allow write: if false;
+    }
+  }
+}
